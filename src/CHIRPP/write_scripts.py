@@ -1451,8 +1451,8 @@ def write_tim_creation(force_overwrite=False, timtype=""):
     write_script("tim_creation.sh", lines_tim_creation, force_overwrite=force_overwrite)
 
 
-def write_unpack_tar(force_overwrite=False):
-    lines_unpack_tar = [
+def write_unpack_tar(rmtar=False, force_overwrite=False):
+    lines_unpack_tar_1 = [
         "#!/bin/bash",
         "",
         "#SBATCH --error=%x-%j.err     # Error file name = jobname-jobID.err",
@@ -1469,7 +1469,18 @@ def write_unpack_tar(force_overwrite=False):
         '        tar -xf "$file"',
         '        count=$(tar -tf "$file" | wc -l) # list all the files in the tar and count each line',
         '        echo "Extracted $count file(s) from $file"',
-        "    fi",
-        "done",
     ]
+    if rmtar:
+        lines_unpack_tar_2 = [
+            '        echo "Removing $file..."',
+            '        rm "$file"',
+            "    fi",
+            "done",
+        ]
+    else:
+        lines_unpack_tar_2 = [
+            "    fi",
+            "done",
+        ]
+    lines_unpack_tar = lines_unpack_tar_1 + lines_unpack_tar_2
     write_script("unpack_tar.sh", lines_unpack_tar, force_overwrite=force_overwrite)

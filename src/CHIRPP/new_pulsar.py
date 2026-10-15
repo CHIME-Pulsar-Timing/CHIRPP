@@ -9,7 +9,6 @@ from glob import glob
 from time import sleep
 from CHIRPP_utils import *
 
-
 current_dir = subprocess.check_output("pwd", shell=True, text=True).strip("\n")
 pipeline_steps = np.array(
     [
@@ -273,7 +272,9 @@ if skipnum == -1:
         else:
             existing_tars.append(tar)
     if len(archived_tars) > 0:
-        print(f"{'Files' if len(archived_tars) > 1 else 'File'} {' '.join([tar.split('/')[-1] for tar in archived_tars])} need to be restored from long-term storage. This may take several minutes.\n")
+        print(
+            f"{'Files' if len(archived_tars) > 1 else 'File'} {' '.join([tar.split('/')[-1] for tar in archived_tars])} need to be restored from long-term storage. This may take several minutes.\n"
+        )
         if len(existing_tars) > 0:
             exp_cpexisting = "In the meantime, collect available older data."
             tarlist = " ".join(existing_tars)
@@ -324,25 +325,21 @@ if skipnum == -1:
         tjob=args.tjob_unpack,
     )
 
-    write_unpack_tar(force_overwrite=args.force_overwrite)
+    write_unpack_tar(rmtar=args.rmtar, force_overwrite=args.force_overwrite)
     outfile_unpack = my_cmd(cmd_unpack, exp_unpack, checkcomplete=outfile_unpack)
 
     # Check that all tar's were unpacked
-    n_tars = len(glob("*.tar"))
-    n_unpacked = (
-        int(
-            subprocess.run(
-                f"cat {outfile_unpack} | grep tar | wc -l",
-                shell=True,
-                stdout=subprocess.PIPE,
-            )
-            .stdout.decode("utf-8")
-            .strip("\n")
+    n_unpacked = int(
+        subprocess.run(
+            f"cat {outfile_unpack} | grep tar | wc -l",
+            shell=True,
+            stdout=subprocess.PIPE,
         )
-        // 2
-    )
+        .stdout.decode("utf-8")
+        .strip("\n")
+    ) // (3 if args.rmtar else 2)
     os.chdir(current_dir)
-    if n_tars != n_unpacked:
+    if len(tars) != n_unpacked:
         print(
             f"\nwarning: number of .tar files does not match number that were unpacked, according to {outfile_unpack}.\n"
         )
@@ -355,11 +352,6 @@ if skipnum == -1:
             _ = input(
                 "Or, you can ctrl-C to investigate, then resume by running again with the `--skip checks` option.\n"
             )
-    if args.rmtar:
-        exp_rmtar = "Remove .tar files containing old data."
-        cmd_rmtar = "rm *.tar"
-
-        my_cmd(cmd_rmtar, exp_rmtar)
 
 ## Get orbital period, if any, from par file. Needed later to determine T-scrunching factor ##
 pf = open(parfile, "r")
@@ -782,7 +774,7 @@ if stopnum > 9:
     # Create yaml file for use with PINT_pal
     yamlfile = write_yaml(
         args.pulsar,
-        parfile.split('/')[-1],
+        parfile.split("/")[-1],
         timfile,
         overwrite=args.force_overwrite,
     )
@@ -797,11 +789,15 @@ if stopnum > 9:
     )
     print("Pipeline completed! Take a look at your new .tim file, perhaps with...\n")
     if ntoas:
-        print(f"tempo2 -nofit -npsr 1 -nobs {ntoas+10} -gr plk -f {parfile} {timfile}\n")
+        print(
+            f"tempo2 -nofit -npsr 1 -nobs {ntoas+10} -gr plk -f {parfile} {timfile}\n"
+        )
     else:
         print(f"tempo2 -nofit -npsr 1 -gr plk -f {parfile} {timfile}\n")
 
-    print("...or with PINT, as you prefer. A YAML file has been created for use with PINT_pal:\n")
+    print(
+        "...or with PINT, as you prefer. A YAML file has been created for use with PINT_pal:\n"
+    )
     print(f"  {yamlfile}\n")
     print(
         f"If the timing solution is a poor fit to the data, consider re-running the pipeline with a re-fit .par file (use the --par option), starting from the processing step (--skip processing).\n"
