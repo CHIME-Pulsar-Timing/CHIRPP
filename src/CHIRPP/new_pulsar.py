@@ -28,7 +28,7 @@ pipeline_steps = np.array(
 parser = argparse.ArgumentParser(
     description="Generate template profile and times of arrival for new pulsar dataset."
 )
-parser.add_argument("pulsar", type=str, help="Pulsar name, e.g. J0437-4715")
+parser.add_argument("pulsar", type=str, help="Pulsar name, e.g. B1937+21")
 parser.add_argument(
     "-e",
     "--email",
@@ -39,101 +39,111 @@ parser.add_argument(
     "--skip", choices=pipeline_steps, type=str, help="Skip to the specified step."
 )
 parser.add_argument(
-    "--stop", choices=pipeline_steps, type=str, help="Stop after the specified step."
+    "--stop",
+    choices=pipeline_steps,
+    type=str,
+    help="Stop after completing the specified step.",
 )
 parser.add_argument(
     "--max_cpus",
     type=int,
     default=10,
-    help="Maximum number of CPUs to assign allParamCheck.sh job (10 by default).",
+    help="Maximum number of CPUs to assign allParamCheck.sh job (default: 10).",
 )
 parser.add_argument(
     "--tjob_unpack",
     type=str,
     default="12:00:00",
-    help="Time allotted to unpack_tar.sh job, HH:MM:SS (12h by default).",
+    help="Time allotted to unpack_tar.sh job (default: 12:00:00).",
 )
 parser.add_argument(
     "--tjob_paramcheck",
     type=str,
     default="12:00:00",
-    help="Time allotted to allParamCheck.sh job, HH:MM:SS (12h by default).",
+    help="Time allotted to allParamCheck.sh job (default: 12:00:00).",
 )
 parser.add_argument(
     "--tjob_ephemNconvert",
     type=str,
     default="12:00:00",
-    help="Time allotted to parallel_ephemNconvert.sh job, HH:MM:SS (12h by default).",
+    help="Time allotted to parallel_ephemNconvert.sh job (default: 12:00:00).",
 )
 parser.add_argument(
     "--tjob_clean5G",
     type=str,
     default="3:00:00",
-    help="Time allotted to parallel_clean5G.sh job, HH:MM:SS (3h by default).",
+    help="Time allotted to parallel_clean5G.sh job (default: 3:00:00).",
 )
 parser.add_argument(
     "--tjob_clean",
     type=str,
     default="3:00:00",
-    help="Time allotted to parallel_clean.sh job, HH:MM:SS (3h by default).",
+    help="Time allotted to parallel_clean.sh job (default: 3:00:00).",
 )
 parser.add_argument(
     "--tjob_beamweight",
     type=str,
     default="3:00:00",
-    help="Time allotted to parallel_beamWeight.sh job, HH:MM:SS (3h by default).",
+    help="Time allotted to parallel_beamWeight.sh job (default: 3:00:00).",
 )
 parser.add_argument(
     "--tjob_scrunch",
     type=str,
     default="3:00:00",
-    help="Time allotted to parallel_scrunch.sh job, HH:MM:SS (3h by default).",
+    help="Time allotted to parallel_scrunch.sh job (default: 3:00:00).",
 )
 parser.add_argument(
     "--tjob_template",
     type=str,
     default="3:00:00",
-    help="Time allotted to template_run.sh job, HH:MM:SS (3h by default).",
+    help="Time allotted to template_run.sh job (default: 3:00:00).",
 )
 parser.add_argument(
     "--tjob_tim",
     type=str,
     default="3:00:00",
-    help="Time allotted to tim_run.sh job, HH:MM:SS (3h by default).",
+    help="Time allotted to tim_run.sh job (default: 3:00:00).",
 )
 parser.add_argument(
     "-d",
     "--data_directory",
     type=str,
     default=current_dir,
-    help="Path to copy the archives to (or where they already live if using --skip; current directory by default).",
+    help="Path to copy the archives to (or where they already live if using --skip; defaults to current directory).",
 )
-group = parser.add_mutually_exclusive_group()
-group.add_argument(
+par_group = parser.add_mutually_exclusive_group()
+par_group.add_argument(
     "-p",
     "--par_directory",
     type=str,
     default="default_par_dir",
     help="Path to your par files. If left unspecified, default locations are checked.",
 )
-group.add_argument("--par", type=str, help="Provide a .par file to use directly.")
+par_group.add_argument("--par", type=str, help="Provide a .par file to use directly.")
 parser.add_argument(
     "--subint_threshold",
     type=float,
     default=None,
-    help="allParamCheck.sh fails subints if duration not within 10 s +/- threshold (0.01 s by default).",
+    help="allParamCheck.sh fails subints if duration not within 10 s +/- threshold (default: 0.01).",
 )
 parser.add_argument(
     "--template_ext",
     type=str,
-    default=None,
-    help="Extension of files used to create template ('.ftp' by default).",
+    default=".ftp",
+    help="The standard template will be created from files with this extension (default: .ftp).",
 )
-parser.add_argument(
-    "--tim_flags",
+toa_group = parser.add_mutually_exclusive_group()
+toa_group.add_argument(
+    "--pat_flags",
     type=str,
-    default=None,
-    help="TOA flags in the format '-f=-f CHIME [...]' (including the quotes).",
+    default="-A FDM -e mcmc=0",
+    help='Optional flags to pass to pat (default: "-A FDM -e mcmc=0"). Use --pat_options instead for more pre-defined options.',
+)
+toa_group.add_argument(
+    "--pat_options",
+    choices=np.array(["basic", "IPTA"]),
+    type=str,
+    help="With 'basic', pat will print some basic diagnostic information to each TOA line. Use 'IPTA' for the full IPTA format.",
 )
 parser.add_argument(
     "--par_dm",
@@ -144,13 +154,25 @@ parser.add_argument(
     "--min_nchan",
     type=int,
     default=8,
-    help="Minimum number of subbands to scrunch to (8 by default).",
+    help="Minimum number of subbands to scrunch to (default: 8).",
 )
 parser.add_argument(
     "--max_nchan",
     type=int,
+    default=64,
+    help="Maximum number of subbands to scrunch to (default: 64).",
+)
+parser.add_argument(
+    "--mjd_start",
+    type=int,
+    default=58601,
+    help="Earlier cutoff MJD, use no data taken before this date (default: 58601).",
+)
+parser.add_argument(
+    "--mjd_end",
+    type=int,
     default=None,
-    help="Maximum number of subbands to scrunch to (64 by default).",
+    help="Later cutoff MJD, use no data taken after this date (default: no cutoff).",
 )
 parser.add_argument(
     "-f",
@@ -196,21 +218,14 @@ if args.par and os.path.exists(args.par):
     print(f"Par file found: {args.par}\n")
     parfile = args.par
     if "/" in args.par:
-        n = len(args.par.split("/")[-1])
-        par_dir = args.par[:-n]
+        par_dir = args.par[: -len(args.par.split("/")[-1])]
     else:
         par_dir = os.getcwd()
 elif args.par and not os.path.exists(args.par):
     print(f"{args.par} not found!\n")
     exit(1)
 else:
-    # Check here first
-    DR3par_dir = "/project/rrg-istairs-ad/DR3/NANOGrav_15y/par/tempo2"
-    # Check here if no pars are found
-    backuppar_dir = "/project/rrg-istairs-ad/timing/tzpar"
-    if (
-        args.par_directory != "default_par_dir"
-    ):  # check directories for a valid par file
+    if args.par_directory != "default_par_dir":
         pathcheck(args.par_directory)
         pars = glob(f"{args.par_directory}/*{args.pulsar}*.par")
         if len(pars) > 0:
@@ -222,6 +237,10 @@ else:
             )
             exit(1)
     else:
+        # Check here first
+        DR3par_dir = "/project/rrg-istairs-ad/DR3/NANOGrav_15y/par/tempo2"
+        # Check here if no NANOGrav pars are found
+        backuppar_dir = "/project/rrg-istairs-ad/timing/tzpar"
         pathcheck(DR3par_dir)
         pathcheck(backuppar_dir)
         DR3pars = glob(f"{DR3par_dir}/*{args.pulsar}*.par")
@@ -241,117 +260,153 @@ print(f'Using "{par_dir}" as par_directory.')
 print(f"Found .par file in par_directory: {parfile.split('/')[-1]}\n")
 # Copy par file to data directory if not already there
 if not os.path.exists(f"{args.data_directory}/{parfile.split('/')[-1]}"):
-    exp_copypardir = f"Copy {parfile.split('/')[-1]} to {args.data_directory}."
-    cmd_copypardir = f"cp {parfile} {args.data_directory}"
-    my_cmd(cmd_copypardir, exp_copypardir)
+    my_cmd(f"cp {parfile} {args.data_directory}", None)
 
-if skipnum == -1:
-    write_config(force_overwrite=args.force_overwrite)
+if args.pat_options == "basic":
+    pat_options = "-A FDM -e mcmc=0 -C chan -C subint -C snr -C wt -f 'tempo2'"
+elif args.pat_options == "IPTA":
+    pat_options = "-A FDM -e mcmc=0 -C chan -C subint -C snr -C wt -f 'tempo2 IPTA' -X '-proc 20y -pta NANOGrav -ver TEMP -jump CHIME'"
+else:
+    pat_options = args.pat_flags
+
+if skipnum > -1:
+    if os.path.exists("config.sh"):
+        print("\nFound existing config.sh file.\n")
+        wrote_config = False
+    else:
+        print(
+            "\nerror: config.sh not found! If you are skipping the first step, you must have a config.sh file in your current directory.\n"
+        )
+        exit(1)
+else:
+    write_config(
+        force_overwrite=args.force_overwrite,
+        datadir=args.data_directory,
+        template_ext=args.template_ext,
+        pat_options=pat_options,
+        nsubbands=args.max_nchan,
+    )
+    wrote_config = True
 
     exp_newdata = "Grab the most recent data."
     foldmode_dir = "/project/rrg-istairs-ad/archive/pulsar/fold_mode"
     pathcheck(foldmode_dir)
-    cmd_newdata = f"ln -s {foldmode_dir}/*{args.pulsar}*.ar {args.data_directory}"
-
-    my_cmd(cmd_newdata, exp_newdata)
-
-    tars = glob(
-        f"/nearline/rrg-istairs-ad/archive/pulsar/chime/fold_mode/{args.pulsar}/*tar"
-    )
-    states = [  # Get file storage states
-        subprocess.run(f"lfs hsm_state {tar}", shell=True, stdout=subprocess.PIPE)
-        .stdout.decode("utf-8")
-        .strip("\n")
-        for tar in tars
-    ]
-    archived_tars = []
-    existing_tars = []
-    for tar, state in zip(tars, states):
-        if "released" in state:  # Check if file needs to be retrieved from storage
-            archived_tars.append(tar)
-        else:
-            existing_tars.append(tar)
-    if len(archived_tars) > 0:
-        print(
-            f"{'Files' if len(archived_tars) > 1 else 'File'} {' '.join([tar.split('/')[-1] for tar in archived_tars])} need to be restored from long-term storage. This may take several minutes.\n"
-        )
-        if len(existing_tars) > 0:
-            exp_cpexisting = "In the meantime, collect available older data."
-            tarlist = " ".join(existing_tars)
-            cmd_cpexisting = f"cp {tarlist} {args.data_directory}"
-            my_cmd(cmd_cpexisting, exp_cpexisting)
-        for tar in archived_tars:
-            exp_restore = f"Restoring {tar.split('/')[-1]} from long-term storage. This may take several minutes."
-            cmd_restore = f"lfs hsm_restore {tar}"
-            my_cmd(cmd_restore, exp_restore)
-            state = (
-                subprocess.run(
-                    f"lfs hsm_state {tar}", shell=True, stdout=subprocess.PIPE
-                )
-                .stdout.decode("utf-8")
-                .strip("\n")
-            )
-            if "released" in state:
-                print(f"Waiting for {tar} to be restored...")
-                while "released" in state:
-                    sleep(60)
-                    state = (
-                        subprocess.run(
-                            f"lfs hsm_state {tar}", shell=True, stdout=subprocess.PIPE
-                        )
-                        .stdout.decode("utf-8")
-                        .strip("\n")
-                    )
-            exp_cprestored = f"{tar} has been restored from storage. Copying..."
-            cmd_cprestored = f"cp {tar} {args.data_directory}"
-            my_cmd(cmd_cprestored, exp_cprestored)
+    newdata = glob(f"{foldmode_dir}/*{args.pulsar}*.ar")
+    if len(newdata) == 0:
+        print(f"\nNo new data found for {args.pulsar} in {foldmode_dir}.\n")
+        newdata = False
     else:
-        exp_olddata = "Grab the older data, this may take a minute."
-        cmd_olddata = f"cp /nearline/rrg-istairs-ad/archive/pulsar/chime/fold_mode/{args.pulsar}/*tar {args.data_directory}"
-        my_cmd(cmd_olddata, exp_olddata)
-    os.chdir(args.data_directory)
-    exp_unpack = [
-        f"Unpack old data to {args.data_directory}.",
-        "Adjust tjob with --tjob_unpack",
-    ]
-    jobname_unpack = f"unpack_tar_{args.pulsar}"
-    outfile_unpack = f"{jobname_unpack}.out"
-    cmd_unpack = sbatch_cmd(
-        "unpack_tar.sh",
-        email,
-        mem="66G",
-        jobname=jobname_unpack,
-        outfile=outfile_unpack,
-        tjob=args.tjob_unpack,
-    )
+        cmd_newdata = f"ln -s {foldmode_dir}/*{args.pulsar}*.ar {args.data_directory}"
+        my_cmd(cmd_newdata, exp_newdata)
 
-    write_unpack_tar(rmtar=args.rmtar, force_overwrite=args.force_overwrite)
-    outfile_unpack = my_cmd(cmd_unpack, exp_unpack, checkcomplete=outfile_unpack)
-
-    # Check that all tar's were unpacked
-    n_unpacked = int(
-        subprocess.run(
-            f"cat {outfile_unpack} | grep tar | wc -l",
-            shell=True,
-            stdout=subprocess.PIPE,
-        )
-        .stdout.decode("utf-8")
-        .strip("\n")
-    ) // (3 if args.rmtar else 2)
-    os.chdir(current_dir)
-    if len(tars) != n_unpacked:
-        print(
-            f"\nwarning: number of .tar files does not match number that were unpacked, according to {outfile_unpack}.\n"
-        )
-        print(
-            "Take a look at the log to find out what happened. If all is well, you can resume by pressing Enter."
-        )
-        if args.force_proceed:
-            print("Proceeding without asking for manual input.\n")
-        else:
-            _ = input(
-                "Or, you can ctrl-C to investigate, then resume by running again with the `--skip checks` option.\n"
+    tardir = f"/nearline/rrg-istairs-ad/archive/pulsar/chime/fold_mode/{args.pulsar}"
+    pathcheck(tardir)
+    tars = glob(f"{tardir}/*tar")
+    if len(tars) == 0:
+        print(f"\nNo older data found for {args.pulsar} in {tardir}.\n")
+        tars = False
+    else:
+        states = [  # Get file storage states
+            subprocess.run(f"lfs hsm_state {tar}", shell=True, stdout=subprocess.PIPE)
+            .stdout.decode("utf-8")
+            .strip("\n")
+            for tar in tars
+        ]
+        archived_tars = []
+        existing_tars = []
+        for tar, state in zip(tars, states):
+            if "released" in state:  # Check if file needs to be retrieved from storage
+                archived_tars.append(tar)
+            else:
+                existing_tars.append(tar)
+        if len(archived_tars) > 0:
+            print(
+                f"{'Files' if len(archived_tars) > 1 else 'File'} {' '.join([tar.split('/')[-1] for tar in archived_tars])} need to be restored from long-term storage.\n"
             )
+            if len(existing_tars) > 0:
+                exp_cpexisting = "In the meantime, collect available older data."
+                tarlist = " ".join(existing_tars)
+                cmd_cpexisting = f"cp {tarlist} {args.data_directory}"
+                my_cmd(cmd_cpexisting, exp_cpexisting)
+            for tar in archived_tars:
+                exp_restore = f"Restoring {tar.split('/')[-1]} from long-term storage. This may take several minutes."
+                cmd_restore = f"lfs hsm_restore {tar}"
+                my_cmd(cmd_restore, exp_restore)
+                state = (
+                    subprocess.run(
+                        f"lfs hsm_state {tar}", shell=True, stdout=subprocess.PIPE
+                    )
+                    .stdout.decode("utf-8")
+                    .strip("\n")
+                )
+                if "released" in state:
+                    print(f"Waiting for {tar} to be restored...")
+                    while "released" in state:
+                        sleep(60)
+                        state = (
+                            subprocess.run(
+                                f"lfs hsm_state {tar}",
+                                shell=True,
+                                stdout=subprocess.PIPE,
+                            )
+                            .stdout.decode("utf-8")
+                            .strip("\n")
+                        )
+                exp_cprestored = f"{tar} has been restored from storage. Copying..."
+                cmd_cprestored = f"cp {tar} {args.data_directory}"
+                my_cmd(cmd_cprestored, exp_cprestored)
+        else:
+            exp_olddata = "Grab the older data, this may take a minute."
+            cmd_olddata = f"cp /nearline/rrg-istairs-ad/archive/pulsar/chime/fold_mode/{args.pulsar}/*tar {args.data_directory}"
+            my_cmd(cmd_olddata, exp_olddata)
+        os.chdir(args.data_directory)
+        exp_unpack = [
+            f"Unpack old data to {args.data_directory}.",
+            "Adjust tjob with --tjob_unpack",
+        ]
+        jobname_unpack = f"unpack_tar_{args.pulsar}"
+        outfile_unpack = f"{jobname_unpack}.out"
+        cmd_unpack = sbatch_cmd(
+            "unpack_tar.sh",
+            email,
+            mem="66G",
+            jobname=jobname_unpack,
+            outfile=outfile_unpack,
+            tjob=args.tjob_unpack,
+        )
+
+        write_unpack_tar(rmtar=args.rmtar, force_overwrite=args.force_overwrite)
+        outfile_unpack = my_cmd(cmd_unpack, exp_unpack, checkcomplete=outfile_unpack)
+
+        # Check that all tar's were unpacked
+        n_unpacked = int(
+            subprocess.run(
+                f"cat {outfile_unpack} | grep tar | wc -l",
+                shell=True,
+                stdout=subprocess.PIPE,
+            )
+            .stdout.decode("utf-8")
+            .strip("\n")
+        ) // (3 if args.rmtar else 2)
+        os.chdir(current_dir)
+        if len(tars) != n_unpacked:
+            print(
+                f"\nwarning: number of .tar files does not match number that were unpacked, according to {outfile_unpack}.\n"
+            )
+            print(
+                "Take a look at the log to find out what happened. If all is well, you can resume by pressing Enter."
+            )
+            if args.force_proceed:
+                print("Proceeding without asking for manual input.\n")
+            else:
+                _ = input(
+                    "Or, you can ctrl-C to investigate, then resume by running again with the `--skip checks` option.\n"
+                )
+    if not newdata and not tars:
+        print(
+            f"\nerror: No new or old data found for {args.pulsar} in {foldmode_dir} or {tardir}.\n"
+        )
+        exit(1)
 
 ## Get orbital period, if any, from par file. Needed later to determine T-scrunching factor ##
 pf = open(parfile, "r")
@@ -418,9 +473,19 @@ else:
     )
 
 if skipnum < 1:
-    exp_datecheck = "Cut any files with MJD <= 58600."
+    if args.mjd_end:
+        exp_datecheck = (
+            f"Cut any files with MJD not between {args.mjd_start} and {args.mjd_end}."
+        )
+    else:
+        exp_datecheck = f"Cut any files with MJD < {args.mjd_start}."
     cmd_datecheck = "./dateCheck.sh"
-
+    write_dateCheck(
+        force_overwrite=args.force_overwrite,
+        mjd_start=args.mjd_start,
+        mjd_end=args.mjd_end,
+    )
+    my_cmd(cmd_datecheck, exp_datecheck)
     exp_paramcheck = [
         "The next job standardizes all parameter values (nbin,subint,nchan,freq,bw,npol,dm)",
         "Files that fail checks logged in ${PARAMETER}Fail/${PARAMETER}Fail.log",
@@ -437,10 +502,6 @@ if skipnum < 1:
         tjob=args.tjob_paramcheck,
         misc=f"-c {args.max_cpus}",
     )
-
-    write_dateCheck(force_overwrite=args.force_overwrite)
-    my_cmd(cmd_datecheck, exp_datecheck)
-
     write_allParamCheck(force_overwrite=args.force_overwrite)
     if args.subint_threshold:
         print("\nEditing allParamCheck.sh with given threshold value\n")
@@ -517,26 +578,40 @@ else:
 
 
 print("Editing config.sh\n")
-param_names = [
-    "data_directory",
-    "par_directory",
-    "template_ext",
-    "tim_flags",
-    "template_nbin",
-    "dm",
-    "max_subint",
-    "nsubbands",
-]
-param_values = [
-    args.data_directory,
-    par_dir,
-    args.template_ext,
-    args.tim_flags,
-    template_nbin,
-    dm,
-    max_subint,
-    args.max_nchan,
-]
+if wrote_config:
+    param_names = [
+        "par_directory",
+        "template_nbin",
+        "dm",
+        "max_subint",
+    ]
+    param_values = [
+        par_dir,
+        template_nbin,
+        dm,
+        max_subint,
+    ]
+else:
+    param_names = [
+        "data_directory",
+        "par_directory",
+        "template_ext",
+        "pat_options",
+        "template_nbin",
+        "dm",
+        "max_subint",
+        "nsubbands",
+    ]
+    param_values = [
+        args.data_directory,
+        par_dir,
+        args.template_ext,
+        pat_options,
+        template_nbin,
+        dm,
+        max_subint,
+        args.max_nchan,
+    ]
 config_dict = dict(zip(param_names, param_values))
 edit_lines("config.sh", config_dict)
 
@@ -650,7 +725,7 @@ if skipnum < 8 and stopnum > 8:
         force_proceed=args.force_proceed,
         force_overwrite=args.force_overwrite,
     )
-else:
+elif stopnum > 8:
     # Get the template filename from config.sh if skipping template creation
     cf = open("config.sh", "r")
     cfr = cf.read()
@@ -753,15 +828,13 @@ if skipnum < 9 and stopnum > 9:
         print(
             f"The current number of subbands ({tim_nchan}) satisfies our S/N cut condition.\n"
         )
-else:
+elif stopnum > 9:
     try:
-        templatefile = sorted(
-            glob(f"{args.pulsar}.Rcvr_CHIME.CHIME.????-??-??.sum.sm")
-        )[-1]
+        templatefile = sorted(glob(f"{args.pulsar}.CHIME.CHIME.????-??-??.sum.sm"))[-1]
     except IndexError:
         templatefile = "mytemplate.sm"
     try:
-        timfile = sorted(glob(f"{args.pulsar}.Rcvr_CHIME.CHIME.????-??-??.nb.tim"))[-1]
+        timfile = sorted(glob(f"{args.pulsar}.CHIME.CHIME.????-??-??.nb.tim"))[-1]
         tf = open(timfile, "r")
         tfr = tf.read()
         tf.close()
@@ -772,11 +845,17 @@ else:
 
 if stopnum > 9:
     # Create yaml file for use with PINT_pal
+    if args.mjd_end:
+        yaml_end = args.mjd_end
+    else:
+        yaml_end = ""
     yamlfile = write_yaml(
         args.pulsar,
         parfile.split("/")[-1],
         timfile,
         overwrite=args.force_overwrite,
+        mjd_start=args.mjd_start,
+        mjd_end=yaml_end,
     )
     print(
         "\n####################################################################################################\n"
@@ -795,10 +874,8 @@ if stopnum > 9:
     else:
         print(f"tempo2 -nofit -npsr 1 -gr plk -f {parfile} {timfile}\n")
 
+    print(f"or with PINT:\n pintk -f DownhillGLSFitter {parfile} {timfile}\n")
+    print(f"A YAML file has been created for use with PINT_pal:\n  {yamlfile}\n")
     print(
-        "...or with PINT, as you prefer. A YAML file has been created for use with PINT_pal:\n"
-    )
-    print(f"  {yamlfile}\n")
-    print(
-        f"If the timing solution is a poor fit to the data, consider re-running the pipeline with a re-fit .par file (use the --par option), starting from the processing step (--skip processing).\n"
+        f"If the pre-fit timing solution is a poor fit to the data, consider re-running the pipeline with a better .par file (use the --par option), starting from the processing step (--skip processing).\n"
     )

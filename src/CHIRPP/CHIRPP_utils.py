@@ -9,11 +9,12 @@ from write_scripts import *
 
 def my_cmd(cmd, message, checkcomplete=False, renamelog=True):
     # Execute command and print explanation text
-    if type(message) == list:  # Print multiple lines of explanation text
-        for line in message:
-            print(line)
-    else:
-        print(message)
+    if message:
+        if type(message) == list:  # Print multiple lines of explanation text
+            for line in message:
+                print(line)
+        else:
+            print(message)
     print(f"\n> {cmd}\n")  # Print command
     subprocess.run(cmd, shell=True)  # Execute command
     if checkcomplete:
@@ -449,7 +450,7 @@ def write_yaml(
             print("PINT_pal YAML file not written.")
             exit(1)
     free_params = []
-    binary = False
+    binary = "Isolated"
     with open(f"{par_directory.strip('/')}/{par_file}") as par:
         par_lines = par.readlines()
         for line in par_lines:
@@ -502,7 +503,7 @@ def write_yaml(
             no_position = False
             break
     if no_position:
-        print("warning: par file lacks one or more position parameters.")
+        print("warning: par file lacks or has frozen one or more position parameters.")
     no_pm = True
     pm_params = [["PMRA", "PMDEC"], ["PMELONG", "PMELAT"], ["PMLAMBDA", "PMBETA"]]
     for param_pair in pm_params:
@@ -510,9 +511,9 @@ def write_yaml(
             no_pm = False
             break
     if no_pm:
-        print("warning: par file lacks one or more proper motion parameters.")
+        print("warning: par file lacks or has frozen one or more proper motion parameters.")
     if "PX" not in free_params:
-        print("warning: par file lacks PX.")
+        print("warning: par file lacks or has frozen PX.")
     no_spin = True
     spin_params = [["F0", "F1"], ["P0", "P1"]]
     for param_pair in spin_params:
@@ -520,20 +521,20 @@ def write_yaml(
             no_spin = False
             break
     if no_spin:
-        print("warning: par file lacks spin and/or spin derivative parameters.")
-    if "ELL1" in binary:
+        print("warning: par file lacks or has frozen spin and/or spin derivative parameters.")
+    if binary == "Isolated":
+        missing_orb = False
+    elif "ELL1" in binary:
         ell1_params = ["PB", "A1", "TASC", "EPS1", "EPS2"]
         missing_orb = [param for param in ell1_params if param not in free_params]
-    elif binary:
+    else:
         kepler_params = ["PB", "A1", "T0", "OM", "ECC"]
         missing_orb = [param for param in kepler_params if param not in free_params]
         if "ECC" in missing_orb and "E" in free_params:
             missing_orb.remove("ECC")
-    else:
-        missing_orb = False
     if missing_orb:
         print(
-            f"warning: pulsar is binary with {binary} model, but par file lacks {', '.join(missing_orb)}."
+            f"warning: pulsar is binary with {binary} model, but par file lacks or has frozen {', '.join(missing_orb)}."
         )
     if noise_dir == "./":
         if compare_noise_dir == "":
@@ -605,7 +606,7 @@ def write_yaml(
         "check:  # check before final",
         "  toa-outliers:",
         "  dmx-outliers:",
-        "  unusual-params",
+        "  unusual-params:",
         "  other:",
         "  cleared: false",
         "",

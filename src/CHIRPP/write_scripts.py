@@ -292,6 +292,7 @@ def write_allParamCheck(force_overwrite=False):
         ),
         "else",
         '    echo "No files to list in unique_failures.txt - no files failed a parameter check."',
+        "    touch unique_failures.txt",
         "fi",
         "",
         "mkdir -p common_failures",
@@ -459,7 +460,13 @@ def write_clean5G(force_overwrite=False):
     write_script("clean5G.sh", lines_clean5G, force_overwrite=force_overwrite)
 
 
-def write_config(force_overwrite=False):
+def write_config(
+    force_overwrite=False,
+    datadir = "$(pwd)",
+    template_ext = ".ftp",
+    pat_options = "-A FDM -e mcmc=0",
+    nsubbands = 64,
+):
     lines_config = [
         "#!/bin/bash",
         "",
@@ -470,7 +477,7 @@ def write_config(force_overwrite=False):
         "##                     Paths to input                    ##",
         "###########################################################",
         "",
-        "data_directory=$(pwd)",
+        f"data_directory={datadir}",
         "",
         "# Directory containing the par files",
         'par_directory="/project/rrg-istairs-ad/DR3/NANOGrav_15y/par/tempo2"',
@@ -492,13 +499,13 @@ def write_config(force_overwrite=False):
         "max_subint=3600.0",
         "",
         "# Desired number of subbands",
-        "nsubbands=64",
+        f"nsubbands={nsubbands}",
         "",
         "# What is the file extension to run template creation on?",
-        'template_ext=".ftp" # ex: .zap or _trimmed.fits',
+        f'template_ext="{template_ext}" # ex: .zap or _trimmed.fits',
         "",
-        "# Flags to use in each TOA saved in the *.tim file",
-        'tim_flags="-f CHIME -be CHIME -fe Rcvr_CHIME"',
+        "# Options to be passed to pat command",
+        f'pat_options="{pat_options}"',
         "",
         "# Smoothed template filename (.sm)",
         'template="added.trimmed.sm"',
@@ -612,11 +619,17 @@ def write_config(force_overwrite=False):
     write_script("config.sh", lines_config, force_overwrite=force_overwrite)
 
 
-def write_dateCheck(force_overwrite=False):
+def write_dateCheck(force_overwrite=False, mjd_start=58601, mjd_end=None):
+    if mjd_end:
+        expline = f"# Script to move files based on MJD cutoff (MJD<{mjd_start} or MJD>{mjd_end})"
+        checkline = f"for number in $(ls | grep -oE 'beam_[0-9]+_([0-9]{{5}})_' | grep -oE '[0-9]{{5}}' | awk '$1 < {mjd_start} || $1 > {mjd_end}'); do"
+    else:
+        expline = f"# Script to move files based on MJD cutoff (MJD<{mjd_start})"
+        checkline = f"for number in $(ls | grep -oE 'beam_[0-9]+_([0-9]{5})_' | grep -oE '[0-9]{5}' | awk '$1 < {mjd_start}'); do"
     lines_dateCheck = [
         "#!/bin/bash",
         "",
-        "# Script to move files based on MJD cutoff (MJD<=58600)",
+        expline,
         "",
         "# Counter to track the number of moved files",
         "count=0",
@@ -624,10 +637,10 @@ def write_dateCheck(force_overwrite=False):
         "# Create the dateFail directory if it doesn't exist",
         "mkdir -p dateFail",
         "",
-        "# Loop through files and move based on MJD cutoff (MJD<=58600)",
-        "for number in $(ls | grep -oE 'beam_[0-9]+_([0-9]{5})_' | grep -oE '[0-9]{5}' | awk '$1 <= 58600'); do",
+        "# Loop through files and move based on MJD cutoff",
+        checkline,
         "    # Find and move files with matching MJD in filename to dateFail directory",
-        '    find . -maxdepth 1 -type f -name "*beam_[0-9]_${0}_*" -exec mv {1} dateFail/ \\; -exec sh -c {2} sh {3} \\;'.format(
+        '    find -L . -maxdepth 1 -type f -name "*beam_[0-9]_${0}_*" -exec mv {1} dateFail/ \\; -exec sh -c {2} sh {3} \\;'.format(
             "{number}", "{}", "'echo {0}'".format('"Moved: $1"'), "{}"
         ),
         "    ((count++)) # Increment count",
@@ -1326,7 +1339,7 @@ def write_template_creation(force_overwrite=False):
         "",
         "# We will name the template with the pulsar name and today's date",
         'today=$(date +"%Y-%m-%d")',
-        'template_base="${pulsar_name}.Rcvr_CHIME.CHIME.${today}.sum"',
+        'template_base="${pulsar_name}.CHIME.CHIME.${today}.sum"',
         "",
         "# Check if par file was found and create template_run.sh",
         'if [ -n "$par_file" ]; then',
@@ -1359,7 +1372,7 @@ def write_template_creation(force_overwrite=False):
         "        echo '# Rotate template so peak is centered.'",
         "        echo 'pam -r0.5 -m added.trimmed'",
         "        echo 'psrsmooth -W added.trimmed'",
-        "        echo '# Rename the template to [JB]####+/-####.Rcvr_CHIME.CHIME.YYYY-MM-DD.sum.sm'"
+        "        echo '# Rename the template to [JB]####+/-####.CHIME.CHIME.YYYY-MM-DD.sum.sm'"
         '        echo "mv added.trimmed ${template_base}"',
         '        echo "mv added.trimmed.sm ${template_base}.sm"',
         '    } > "$template_sh"',
@@ -1413,7 +1426,7 @@ def write_tim_creation(force_overwrite=False, timtype=""):
         "",
         "    # Create the .tim file name for pat to write to",
         '    today=$(date +"%Y-%m-%d")',
-        '    tim="${pulsar_name}.Rcvr_CHIME.CHIME.${today}' + f'{timtype}.nb.tim"',
+        '    tim="${pulsar_name}.CHIME.CHIME.${today}' + f'{timtype}.nb.tim"',
         '    echo "---------------------------------------------"',
         "",
         "    # Create the tim_run.sh file",
@@ -1434,7 +1447,8 @@ def write_tim_creation(force_overwrite=False, timtype=""):
         "        echo '# Print the Job ID'",
         '        echo "echo Job ID: \\$SLURM_JOB_ID"',
         "        echo ''",
-        '        echo "pat -A FDM -e mcmc=0 -C chan -C subint -C snr -C wt -f \\"tempo2\\" -X \\"${tim_flags}\\" -s $template *$template_ext > ${tim}"',
+        '        echo "echo ' + "'MODE 1'" + ' > ${tim}"',
+        '        echo "pat ${pat_options} -s $template *$template_ext >> ${tim}"',
         # NB: adding a line containing any characters after the pat command will break the pipeline :) -Will
         '    } > "$tim_sh"',
         "",
